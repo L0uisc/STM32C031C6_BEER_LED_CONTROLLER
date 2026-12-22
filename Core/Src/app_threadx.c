@@ -26,56 +26,23 @@
 #include <stdio.h>
 #include <stdint.h>
 
+#include "cycle.h"
 #include "main.h"
+#include "uart_stdio.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-typedef enum
-{
-  RGB_LED_OFF = 0,
-  RGB_LED_RED = (1 << 0),
-  RGB_LED_GREEN = (1 << 1),
-  RGB_LED_BLUE = (1 << 2),
-  RGB_LED_YELLOW = RGB_LED_RED | RGB_LED_GREEN,
-  RGB_LED_CYAN = RGB_LED_GREEN | RGB_LED_BLUE,
-  RGB_LED_MAGENTA = RGB_LED_BLUE | RGB_LED_RED,
-  RGB_LED_WHITE = RGB_LED_RED | RGB_LED_GREEN | RGB_LED_BLUE
-} led_colour_t;
-
-typedef struct
-{
-  uint32_t duration;
-  led_colour_t colour;
-} led_phase_t;
-
-typedef struct
-{
-  int group_id;
-  uint32_t next_wakeup;
-  uint32_t next_phase;
-  uint32_t phase_count;
-  const led_phase_t *const phase_sequence;
-} led_cycle_t;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define NUM_LED_GROUPS 10
 #define LED_THREAD_STACK_SIZE TX_MINIMUM_STACK
 #define LED_THREAD_PRIORITY (TX_MAX_PRIORITIES >> 1)
-#define TICKS_PER_TIME_UNIT 25
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
-#define SEQUENCE_LENGTH(s) (sizeof(s) / sizeof(led_phase_t))
-#define CYCLE_DEFINITION(s) { \
-        .next_wakeup = 0, \
-        .next_phase = 0, \
-        .phase_count = SEQUENCE_LENGTH(s), \
-        .phase_sequence = s \
-}
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -302,6 +269,14 @@ UINT App_ThreadX_Init(VOID *memory_ptr)
   }
 
   /* USER CODE BEGIN App_ThreadX_Init */
+  HAL_StatusTypeDef status = HAL_OK;
+  if ((status = UARTIO_Init()) != HAL_OK)
+  {
+	printf("Error while initializing uart DMA: %02X\r\n", status);
+    ret = TX_THREAD_ERROR; // No obvious error value to use, so I just picked one to not return TX_SUCCESS.
+    goto err;
+  }
+
   for (int i = 0; i < NUM_LED_GROUPS; ++i)
   {
     void *buffer;
@@ -311,8 +286,15 @@ UINT App_ThreadX_Init(VOID *memory_ptr)
       goto err;
     }
 
+    char thread_name_buffer[29];
+    if (sprintf(thread_name_buffer, "LED group control thread #%02d", i) != 28)
+	{
+      printf("LED group control thread name formatting error: %08X", i);
+      ret = TX_THREAD_ERROR;
+      goto err;
+	}
     if ((ret = tx_thread_create(&led_group_threads[i],
-    		"LED group control thread",
+    		thread_name_buffer,
 			App_Led_Group_Function,
 			i,
 			buffer,
@@ -366,6 +348,7 @@ void MX_ThreadX_Init(void)
 VOID App_Led_Group_Function(ULONG data)
 {
   tx_semaphore_get(&tx_app_semaphore, TX_WAIT_FOREVER);
+  puts("thread starting\r\n");
 
   for (;;)
   {
@@ -382,6 +365,7 @@ VOID App_Led_Group_Function(ULONG data)
 
     uint32_t now = tx_time_get();
     tx_thread_sleep(cycle->next_wakeup - now);
+	puts("thread next cycle iteration\r\n");
   }
 }
 
