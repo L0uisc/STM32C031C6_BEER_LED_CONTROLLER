@@ -25,6 +25,7 @@
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 #include "cycle.h"
 #include "main.h"
@@ -37,7 +38,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define LED_THREAD_STACK_SIZE TX_MINIMUM_STACK
+#define LED_THREAD_STACK_SIZE 0x300
 #define LED_THREAD_PRIORITY (TX_MAX_PRIORITIES >> 1)
 /* USER CODE END PD */
 
@@ -48,7 +49,7 @@
 /* Private variables ---------------------------------------------------------*/
 TX_SEMAPHORE tx_app_semaphore;
 /* USER CODE BEGIN PV */
-TX_THREAD led_group_threads[NUM_LED_GROUPS];
+TX_THREAD led_control_thread;
 
 #ifdef TEST_SEQUENCE_1
 const led_phase_t group_1_sequence[] = {
@@ -240,7 +241,7 @@ led_cycle_t led_cycle[NUM_LED_GROUPS] = {
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN PFP */
-VOID App_Led_Group_Function(ULONG data);
+VOID App_Led_Group_Function(ULONG u);
 static inline const led_phase_t *const App_Led_Group_Sequence_Select(int index);
 static inline GPIO_TypeDef *App_Led_Group_Get_GPIO_Port(int index);
 static inline uint16_t App_Led_Group_Get_Pin_Mask(int index, led_colour_t colour, GPIO_PinState set_reset);
@@ -277,47 +278,36 @@ UINT App_ThreadX_Init(VOID *memory_ptr)
     goto err;
   }
 
-  for (int i = 0; i < NUM_LED_GROUPS; ++i)
-  {
-    void *buffer;
-    if ((ret = tx_byte_allocate(byte_pool, &buffer, LED_THREAD_STACK_SIZE, TX_NO_WAIT)) != TX_SUCCESS)
-    {
-      printf("Allocation error: %08X", ret);
-      goto err;
-    }
+void *buffer;
+if ((ret = tx_byte_allocate(byte_pool, &buffer, LED_THREAD_STACK_SIZE, TX_NO_WAIT)) != TX_SUCCESS)
+{
+  printf("Allocation error: %08X", ret);
+  goto err;
+}
 
-    char thread_name_buffer[29];
-    if (sprintf(thread_name_buffer, "LED group control thread #%02d", i) != 28)
-	{
-      printf("LED group control thread name formatting error: %08X", i);
-      ret = TX_THREAD_ERROR;
-      goto err;
-	}
-    if ((ret = tx_thread_create(&led_group_threads[i],
-    		thread_name_buffer,
-			App_Led_Group_Function,
-			i,
-			buffer,
-			LED_THREAD_STACK_SIZE,
-			LED_THREAD_PRIORITY,
-			LED_THREAD_PRIORITY,
-			TX_NO_TIME_SLICE,
-			TX_AUTO_START)) != TX_SUCCESS)
-    {
-      printf("Thread create error: %08X", ret);
-      goto err;
-    }
+  char thread_name_buffer[29] = "LED group control thread";
+
+  if ((ret = tx_thread_create(&led_control_thread,
+  		thread_name_buffer,
+  		App_Led_Group_Function,
+  		0,
+  		buffer,
+  		LED_THREAD_STACK_SIZE,
+  		LED_THREAD_PRIORITY,
+  		LED_THREAD_PRIORITY,
+  		TX_NO_TIME_SLICE,
+  		TX_AUTO_START)) != TX_SUCCESS)
+  {
+    printf("Thread create error: %08X", ret);
+    goto err;
   }
 
   tx_time_set(0);
 
-  for (int i = 0; i < NUM_LED_GROUPS; ++i)
+  if ((ret = tx_semaphore_ceiling_put(&tx_app_semaphore, 1)) != TX_SUCCESS)
   {
-    if ((ret = tx_semaphore_ceiling_put(&tx_app_semaphore, NUM_LED_GROUPS)) != TX_SUCCESS)
-    {
-      printf("Semaphore put error: %08X", ret);
-      goto err;
-    }
+    printf("Semaphore put error: %08X", ret);
+    goto err;
   }
 
 err:
@@ -344,14 +334,45 @@ void MX_ThreadX_Init(void)
   /* USER CODE END Kernel_Start_Error */
 }
 
-/* USER CODE BEGIN 1 */
-VOID App_Led_Group_Function(ULONG data)
+/**
+  * @brief  App_ThreadX_LowPower_Timer_Setup
+  * @param  count : TX timer count
+  * @retval None
+  */
+void App_ThreadX_LowPower_Timer_Setup(ULONG count)
 {
-  tx_semaphore_get(&tx_app_semaphore, TX_WAIT_FOREVER);
-  puts("thread starting\r\n");
+  /* USER CODE BEGIN  App_ThreadX_LowPower_Timer_Setup */
 
-  for (;;)
-  {
+  /* USER CODE END  App_ThreadX_LowPower_Timer_Setup */
+}
+
+/**
+  * @brief  App_ThreadX_LowPower_Enter
+  * @param  None
+  * @retval None
+  */
+void App_ThreadX_LowPower_Enter(void)
+{
+  /* USER CODE BEGIN  App_ThreadX_LowPower_Enter */
+
+  /* USER CODE END  App_ThreadX_LowPower_Enter */
+}
+
+/**
+  * @brief  App_ThreadX_LowPower_Exit
+  * @param  None
+  * @retval None
+  */
+void App_ThreadX_LowPower_Exit(void)
+{
+  /* USER CODE BEGIN  App_ThreadX_LowPower_Exit */
+
+  /* USER CODE END  App_ThreadX_LowPower_Exit */
+}
+
+/**
+  * @brief  App_ThreadX_LowPower_Timer_Adjust
+  * @param  None
     led_cycle_t *cycle = &led_cycle[data];
     int phase_idx = cycle->next_phase;
     const led_phase_t *const next_phase = &cycle->phase_sequence[phase_idx];
@@ -362,10 +383,65 @@ VOID App_Led_Group_Function(ULONG data)
     uint16_t reset_pin_mask = App_Led_Group_Get_Pin_Mask(data, next_phase->colour, GPIO_PIN_RESET);
     uint16_t set_pin_mask = App_Led_Group_Get_Pin_Mask(data, next_phase->colour, GPIO_PIN_SET);
     HAL_GPIO_WriteMultipleStatePin(gpio_port, reset_pin_mask, set_pin_mask);
+  * @retval Amount of time (in ticks)
+  */
+ULONG App_ThreadX_LowPower_Timer_Adjust(void)
+{
+  /* USER CODE BEGIN  App_ThreadX_LowPower_Timer_Adjust */
+  return 0;
+  /* USER CODE END  App_ThreadX_LowPower_Timer_Adjust */
+}
+
+/* USER CODE BEGIN 1 */
+VOID App_Led_Group_Function(ULONG u)
+{
+  UNUSED(u);
+
+  tx_semaphore_get(&tx_app_semaphore, TX_WAIT_FOREVER);
+
+  for (;;)
+  {
+	uint32_t start_tick = tx_time_get();
+	uint32_t soonest_next_wakeup;
+
+	for (int i = 0; i < NUM_LED_GROUPS; ++i)
+	{
+	  bool skip = false;
+	  printf("Iteration %d\r\n", i);
+
+	  led_cycle_t *cycle = &led_cycle[i];
+	  int phase_idx = cycle->next_phase;
+
+	  // > 0x80000000 means signed negative. If the difference is smaller than 2^31, this works as stand-in for < 0.
+	  if (start_tick - cycle->next_wakeup > 0x80000000)
+	  {
+		printf("Channel %d not due yet: due at %lu ticks\r\n", i, cycle->next_wakeup);
+		skip = true;
+	  }
+
+	  const led_phase_t *const next_phase = &cycle->phase_sequence[phase_idx];
+	  uint32_t next_phase_ticks = next_phase->duration * TICKS_PER_TIME_UNIT;
+
+	  if (!skip)
+	  {
+	    cycle->next_wakeup += next_phase_ticks;
+	    cycle->next_phase = (phase_idx + 1) % cycle->phase_count;
+
+	    GPIO_TypeDef *gpio_port = App_Led_Group_Get_GPIO_Port(i);
+	    uint16_t reset_pin_mask = App_Led_Group_Get_Pin_Mask(i, next_phase->colour, GPIO_PIN_RESET);
+	    uint16_t set_pin_mask = App_Led_Group_Get_Pin_Mask(i, next_phase->colour, GPIO_PIN_SET);
+	    HAL_GPIO_WriteMultipleStatePin(gpio_port, reset_pin_mask, set_pin_mask);
+	  }
+
+	  if (i == 0 || cycle->next_wakeup - soonest_next_wakeup > 0x80000000)
+	  {
+		soonest_next_wakeup = cycle->next_wakeup;
+		printf("next wakeup: %lu, from sequence %d\r\n", soonest_next_wakeup, i);
+	  }
+	}
 
     uint32_t now = tx_time_get();
-    tx_thread_sleep(cycle->next_wakeup - now);
-	puts("thread next cycle iteration\r\n");
+    tx_thread_sleep(soonest_next_wakeup - now);
   }
 }
 

@@ -5,6 +5,8 @@
  *      Author: Louis
  */
 
+#include <stdbool.h>
+
 #include "main.h"
 
 #include "stm32c0xx_hal.h"
@@ -150,7 +152,7 @@ int _write(int file, char *ptr, int len)
 
   uint8_t expected_tx_head = UART_BUF_WRAP(tx_buffer.head + len);
 
-  _Bool is_tx_buffer_wrap = expected_tx_head < tx_buffer.head;
+  bool is_tx_buffer_wrap = expected_tx_head < tx_buffer.head;
 
   while (len > UART_BUF_AVAIL(&tx_buffer))
   {
