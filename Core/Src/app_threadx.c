@@ -242,7 +242,6 @@ led_cycle_t led_cycle[NUM_LED_GROUPS] = {
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN PFP */
 VOID App_Led_Group_Function(ULONG u);
-static inline const led_phase_t *const App_Led_Group_Sequence_Select(int index);
 static inline GPIO_TypeDef *App_Led_Group_Get_GPIO_Port(int index);
 static inline uint16_t App_Led_Group_Get_Pin_Mask(int index, led_colour_t colour, GPIO_PinState set_reset);
 static inline uint16_t App_Led_Group_Get_Red_Pin_Mask(int index);
@@ -407,7 +406,7 @@ VOID App_Led_Group_Function(ULONG u)
 	for (int i = 0; i < NUM_LED_GROUPS; ++i)
 	{
 	  bool skip = false;
-	  printf("Iteration %d\r\n", i);
+	  printf("Channel %d\r\n", i + 1);
 
 	  led_cycle_t *cycle = &led_cycle[i];
 	  int phase_idx = cycle->next_phase;
@@ -415,7 +414,7 @@ VOID App_Led_Group_Function(ULONG u)
 	  // > 0x80000000 means signed negative. If the difference is smaller than 2^31, this works as stand-in for < 0.
 	  if (start_tick - cycle->next_wakeup > 0x80000000)
 	  {
-		printf("Channel %d not due yet: due at %lu ticks\r\n", i, cycle->next_wakeup);
+		printf("Channel %d not due yet: due at %lu ticks\r\n", i + 1, cycle->next_wakeup);
 		skip = true;
 	  }
 
@@ -436,41 +435,12 @@ VOID App_Led_Group_Function(ULONG u)
 	  if (i == 0 || cycle->next_wakeup - soonest_next_wakeup > 0x80000000)
 	  {
 		soonest_next_wakeup = cycle->next_wakeup;
-		printf("next wakeup: %lu, from sequence %d\r\n", soonest_next_wakeup, i);
+		printf("next wakeup: %lu, from channel %d\r\n", soonest_next_wakeup, i + 1);
 	  }
 	}
 
     uint32_t now = tx_time_get();
     tx_thread_sleep(soonest_next_wakeup - now);
-  }
-}
-
-static inline const led_phase_t *const App_Led_Group_Sequence_Select(int index)
-{
-  switch (index + 1)
-  {
-  case 1:
-  	return group_1_sequence;
-  case 2:
-  	return group_2_sequence;
-  case 3:
-  	return group_3_sequence;
-  case 4:
-  	return group_4_sequence;
-  case 5:
-  	return group_5_sequence;
-  case 6:
-  	return group_6_sequence;
-  case 7:
-  	return group_7_sequence;
-  case 8:
-  	return group_8_sequence;
-  case 9:
-  	return group_9_sequence;
-  case 10:
-  	return group_10_sequence;
-  default:
-  	return NULL;
   }
 }
 
